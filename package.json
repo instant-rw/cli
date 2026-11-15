@@ -1,0 +1,40 @@
+{
+  "name": "instant-cloud",
+  "version": "0.1.0",
+  "description": "The Instant Cloud command-line tool: deploy apps, manage databases, buckets and domains from your terminal or an AI agent.",
+  "type": "module",
+  "bin": {
+    "instant": "dist/instant.js"
+  },
+  "files": ["dist"],
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/instant-rw/cli.git"
+  },
+  "homepage": "https://instant.rw",
+  "bugs": {
+    "url": "https://github.com/instant-rw/cli/issues"
+  },
+  "keywords": ["instant", "cloud", "paas", "deploy", "cli", "mcp"],
+  "scripts": {
+    "dev": "bun run src/index.ts",
+    "build": "bun run scripts/build.ts",
+    "build:binaries": "bun run scripts/build-binaries.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "gen:api": "bun run scripts/gen-api.ts"
+  },
+  "devDependencies": {
+    "@clack/prompts": "^1.9.0",
+    "@types/bun": "^1.4.4",
+    "commander": "^15.1.0",
+    "ignore": "^7.0.14",
+    "picocolors": "^1.1.1",
+    "tar": "^7.5.23",
+    "typescript": "^7.0.2"
+  }
+}
