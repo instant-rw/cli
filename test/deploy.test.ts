@@ -73,7 +73,8 @@ async function run(dir: string, opts: { detach?: boolean } = {}) {
 	process.stderr.write = ((chunk: string) => (out.push(String(chunk)), true)) as typeof process.stderr.write;
 	try {
 		const result = await deployFolder(ctx, dir, "my-app", opts);
-		return { result, log: out.join("") };
+		// CI turns colours on (picocolors honours CI); compare the text people read.
+		return { result, log: out.join("").replace(/\x1b\[[0-9;]*m/g, "") };
 	} finally {
 		process.stderr.write = origErr;
 	}
