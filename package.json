@@ -1,6 +1,6 @@
 {
   "name": "instant-cloud",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "The Instant Cloud command-line tool: deploy apps, manage databases, buckets and domains from your terminal or an AI agent.",
   "type": "module",
   "bin": {
