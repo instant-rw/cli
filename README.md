@@ -90,14 +90,15 @@ API tokens belong to one organization. `instant login --token inst_...` stores o
 | `instant env pull [file]` / `push [file]` | Write variables to a dotenv file, or set them from one |
 | `instant db` | List databases |
 | `instant db create <name> --engine postgres\|mysql\|redis [--connect app]` | Create a database |
-| `instant db url <name> [--public]` | Print a connection string |
+| `instant db url <name> [--public]` | Print a connection string (`--public` only while public access is on) |
+| `instant db public <name> [on\|off]` | Turn a database's public address on or off, or show its state |
 | `instant db connect <name> [--app A]` | Put the connection string into an app's variables |
 | `instant db query <name> "<sql>"` | Run a read-only query |
-| `instant db shell <name>` | Open psql, mysql or redis-cli |
+| `instant db shell <name>` | Open psql, mysql or redis-cli, with or without public access |
 | `instant domains [app]` | List domains |
 | `instant domains add <hostname>` / `check <hostname>` | Add a custom domain and show its DNS records, or check them now |
 | `instant buckets` | List storage buckets |
-| `instant buckets create <name> [--public] [--connect app]` | Create a bucket |
+| `instant buckets create <name> [--public] [--region code] [--connect app]` | Create a bucket |
 | `instant buckets connect <bucket> [--app A]` | Give an app S3 variables |
 | `instant metrics [app] [--window 1h\|6h\|24h\|7d\|30d]` | CPU, memory and network |
 | `instant mcp` / `instant mcp install [client]` | Local MCP proxy, or connect an AI tool |

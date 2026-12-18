@@ -50,6 +50,15 @@ describe("argument parsing", () => {
 		expect(parse(["apps", "create", "--repo", "a/b", "--root-dir", "x"])?.opts).toMatchObject({ repo: "a/b", rootDir: "x" });
 	});
 
+	test("db public takes a database and a state", () => {
+		expect(parse(["db", "public", "main", "on"])).toMatchObject({ name: "public", args: ["main", "on"] });
+		expect(parse(["db", "public", "main"])?.args).toEqual(["main"]);
+	});
+
+	test("buckets create takes a region", () => {
+		expect(parse(["buckets", "create", "uploads", "--region", "ams", "--public"])).toMatchObject({ args: ["uploads"], opts: { region: "ams", public: true } });
+	});
+
 	test("mcp install takes a client", () => {
 		expect(parse(["mcp", "install", "cursor", "--print"])).toMatchObject({ name: "install", args: ["cursor"], opts: { print: true } });
 	});

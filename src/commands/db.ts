@@ -1,18 +1,28 @@
 import { spawn } from "node:child_process";
 import type { Command } from "commander";
-import type { Database, DatabaseCredentials, QueryResult } from "../api/types";
+import type { Database, DatabaseCredentials, DatabaseTunnel, QueryResult } from "../api/types";
 import { createContext, type Context } from "../context";
 import { CliError, UsageError } from "../errors";
 import { c, status } from "../output/colors";
 import { relativeTime } from "../output/format";
+import { confirm } from "../output/prompt";
 import { table } from "../output/table";
 import { examples } from "./help";
 import { findOnPath } from "../mcp/install";
+import { openWebSocket, startTunnel } from "../tunnel";
 
 const ENGINES = ["postgres", "mysql", "redis"];
 
 async function credentials(ctx: Context, name: string): Promise<DatabaseCredentials> {
 	return ctx.api.call<DatabaseCredentials>("GET /databases/{database}/credentials", { params: { database: name } });
+}
+
+/** The private connection string with the host and port of the local end of a tunnel. */
+export function localUrl(privateUrl: string, port: number): string {
+	const url = new URL(privateUrl);
+	url.hostname = "127.0.0.1";
+	url.port = String(port);
+	return url.toString();
 }
 
 function cell(value: unknown): string {
@@ -78,9 +88,46 @@ export function registerDb(program: Command): void {
 		const ctx = await createContext(cmd);
 		const creds = await credentials(ctx, name);
 		const url = opts.public ? creds.DATABASE_PUBLIC_URL : creds.DATABASE_URL;
-		if (!url) throw new CliError("This database has no public address yet.", { hint: "Check `instant db` for its status." });
+		if (!url) {
+			throw new CliError("Public access is off for this database, so it has no public address.", {
+				hint: `Turn it on with \`instant db public ${name} on\`, or open a shell without it using \`instant db shell ${name}\`.`,
+			});
+		}
 		if (ctx.ui.json) return ctx.ui.data({ database: name, public: Boolean(opts.public), url });
 		ctx.ui.raw(url);
+	});
+
+	examples(
+		db
+			.command("public")
+			.description("Turn a database's public address on or off, or show whether it is on")
+			.argument("<name>")
+			.argument("[state]", "on or off; leave out to see the current state"),
+		["instant db public app-db", "instant db public app-db on", "instant db public app-db off"],
+	).action(async (name: string, state: string | undefined, _o, cmd: Command) => {
+		const ctx = await createContext(cmd);
+		if (state !== undefined && state !== "on" && state !== "off") throw new UsageError("The state must be `on` or `off`.", `Run \`instant db public ${name}\` to see the current state.`);
+		const current = await ctx.api.call<Database>("GET /databases/{database}", { params: { database: name } });
+		if (state === undefined) {
+			if (ctx.ui.json) return ctx.ui.data({ database: name, publicAccess: current.publicAccess, host: current.publicHost, port: current.publicPort });
+			if (!current.publicAccess) return ctx.ui.log(`Public access is off for ${c.bold(name)}. Turn it on with \`instant db public ${name} on\`.`);
+			return ctx.ui.log(`Public access is on for ${c.bold(name)}: ${current.publicHost}:${current.publicPort}`);
+		}
+		const enabled = state === "on";
+		if (!enabled && current.publicAccess) {
+			if (!ctx.ui.yes) {
+				ctx.ui.requireInteractive(`Turning off public access closes connections from outside Instant right away.`, "--yes to go ahead");
+				if (!(await confirm(`Turn off public access for ${name}? Connections from outside Instant close right away.`))) throw new CliError("Left public access on.", { exitCode: 1 });
+			}
+		}
+		const res = await ctx.api.call<Database>("POST /databases/{database}/public-access", { params: { database: name }, body: { enabled } });
+		if (ctx.ui.json) return ctx.ui.data(res);
+		if (!enabled) {
+			ctx.ui.log(`Public access is off for ${c.bold(name)}.`);
+			return ctx.ui.hint(`Apps on Instant and \`instant db shell ${name}\` still reach it.`);
+		}
+		ctx.ui.log(`Public access is on for ${c.bold(name)}.`);
+		ctx.ui.hint(res.publicHost ? `Connect to ${res.publicHost}:${res.publicPort} with TLS. Print the full address with \`instant db url ${name} --public\`.` : `Print the address with \`instant db url ${name} --public\` in a moment.`);
 	});
 
 	examples(
@@ -121,18 +168,27 @@ export function registerDb(program: Command): void {
 			const ctx = await createContext(cmd);
 			ctx.ui.requireInteractive("A database shell needs a terminal.", "`instant db query <name> \"<sql>\"` for scripted queries");
 			const database = await ctx.api.call<Database>("GET /databases/{database}", { params: { database: name } });
+			if (database.status !== "running") throw new CliError(`${name} is ${database.status}, not running.`, { hint: "Check `instant db` for its status." });
 			const creds = await credentials(ctx, name);
-			if (!creds.DATABASE_PUBLIC_URL) throw new CliError("This database has no public address yet.", { hint: "Check `instant db` for its status." });
-			const plan = shellCommand(database.engine, creds.DATABASE_PUBLIC_URL);
-			if (!(await findOnPath(plan.bin))) {
+			const probe = shellCommand(database.engine, creds.DATABASE_URL);
+			if (!(await findOnPath(probe.bin))) {
 				const install: Record<string, string> = { psql: "Install the PostgreSQL client (brew install libpq, or apt install postgresql-client)", mysql: "Install the MySQL client (brew install mysql-client, or apt install mysql-client)", "redis-cli": "Install redis-cli (brew install redis, or apt install redis-tools)" };
-				throw new CliError(`${plan.bin} isn't installed.`, { hint: `${install[plan.bin]}, then run this again. Or print the address with \`instant db url ${name} --public\`.` });
+				throw new CliError(`${probe.bin} isn't installed.`, { hint: `${install[probe.bin]}, then run this again.` });
 			}
-			const child = spawn(plan.bin, plan.args, { stdio: "inherit", env: { ...process.env, ...plan.env } });
-			process.exitCode = await new Promise<number>((resolve) => {
-				child.on("exit", (code) => resolve(code ?? 0));
-				child.on("error", () => resolve(1));
+			const tunnel = await startTunnel(async () => {
+				const { url } = await ctx.api.call<DatabaseTunnel>("POST /databases/{database}/tunnel", { params: { database: name } });
+				return openWebSocket(url);
 			});
+			try {
+				const plan = shellCommand(database.engine, localUrl(creds.DATABASE_URL, tunnel.port));
+				const child = spawn(plan.bin, plan.args, { stdio: "inherit", env: { ...process.env, ...plan.env } });
+				process.exitCode = await new Promise<number>((resolve) => {
+					child.on("exit", (code) => resolve(code ?? 0));
+					child.on("error", () => resolve(1));
+				});
+			} finally {
+				await tunnel.close();
+			}
 		},
 	);
 }
