@@ -114,6 +114,9 @@ export interface Database {
 	region: { code: string; name: string } | null;
 	host: string | null;
 	port: number | null;
+	/** Whether the database has an address reachable from the internet. */
+	publicAccess: boolean;
+	/** Only set while public access is on. */
 	publicHost: string | null;
 	publicPort: number | null;
 	lastError: string | null;
@@ -123,14 +126,21 @@ export interface Database {
 
 export interface DatabaseCredentials {
 	DATABASE_URL: string;
-	DATABASE_PUBLIC_URL: string;
 	DATABASE_HOST: string;
 	DATABASE_PORT: string;
-	DATABASE_PUBLIC_HOST: string;
-	DATABASE_PUBLIC_PORT: string;
+	/** The DATABASE_PUBLIC_* values exist only while public access is on. */
+	DATABASE_PUBLIC_URL?: string;
+	DATABASE_PUBLIC_HOST?: string;
+	DATABASE_PUBLIC_PORT?: string;
 	DATABASE_NAME: string;
 	DATABASE_USER: string;
 	DATABASE_PASSWORD: string;
+}
+
+export interface DatabaseTunnel {
+	/** A single-use wss:// address that carries one connection to the database. */
+	url: string;
+	expiresAt: string;
 }
 
 export interface QueryResult {

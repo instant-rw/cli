@@ -21,11 +21,12 @@ export function registerBuckets(program: Command): void {
 			.description("Create an S3-compatible bucket")
 			.argument("<name>", "lowercase letters, digits and dashes; unique across Instant")
 			.option("--public", "let anyone with the link read objects")
+			.option("--region <code>", "region code (default: the default region)")
 			.option("--connect <app>", "give this app S3_* variables for the bucket"),
-		["instant buckets create my-uploads --connect my-site", "instant buckets create site-assets --public"],
-	).action(async (name: string, opts: { public?: boolean; connect?: string }, cmd: Command) => {
+		["instant buckets create my-uploads --connect my-site", "instant buckets create site-assets --public", "instant buckets create eu-files --region ams"],
+	).action(async (name: string, opts: { public?: boolean; region?: string; connect?: string }, cmd: Command) => {
 		const ctx = await createContext(cmd);
-		const res = await ctx.api.call<Bucket>("POST /buckets", { body: { name, public: Boolean(opts.public), connect: opts.connect ? [opts.connect] : undefined } });
+		const res = await ctx.api.call<Bucket>("POST /buckets", { body: { name, public: Boolean(opts.public), region: opts.region, connect: opts.connect ? [opts.connect] : undefined } });
 		if (ctx.ui.json) return ctx.ui.data(res);
 		ctx.ui.log(`Created bucket ${c.bold(res.name ?? name)}${opts.public ? " (public)" : ""}.`);
 		if (opts.connect) ctx.ui.hint(`${opts.connect} gets the S3_* variables and redeploys when the bucket is ready.`);
